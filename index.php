@@ -1,3 +1,9 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/auth/bootstrap.php';
+require_login();
+$csrf = csrf_token();
+?>
 <!doctype html>
 <html lang="fr">
 <head>
@@ -6,6 +12,8 @@
   <title>MBAcademy Ads Lab</title>
   <meta name="description" content="Simulateur MBAcademy : rentabilité e-commerce, budget publicitaire optimal et A/B test de landing pages et de créas.">
   <meta name="theme-color" content="#ff5a1f">
+  <meta name="robots" content="noindex">
+  <meta name="csrf-token" content="<?= e($csrf) ?>">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,6 +33,14 @@
       <button role="tab" data-tab="resultats">Résultats</button>
       <button role="tab" data-tab="analyse">Analyse A/B</button>
     </nav>
+    <div class="account">
+      <span class="save-state" id="save-state" aria-live="polite"></span>
+      <span class="who" title="Connecté"><?= e((string)$_SESSION['uid']) ?></span>
+      <form method="post" action="logout.php" id="logout-form">
+        <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+        <button class="btn ghost" type="submit">Déconnexion</button>
+      </form>
+    </div>
   </div>
 </header>
 <main class="wrap" id="view"><p class="muted">Chargement…</p></main>

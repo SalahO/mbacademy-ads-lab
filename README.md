@@ -2,43 +2,58 @@
 
 Simulateur de rentabilité publicitaire pour l'e-commerce : économie du produit, budget optimal, A/B test de landing pages et de créas, gestion multi-projets.
 
-Site 100 % statique (HTML + CSS + JavaScript, sans build ni serveur applicatif).
+Les projets sont protégés par un compte unique (identifiant + mot de passe) et enregistrés sur le serveur.
 
 ## Structure
 
 ```
 mbacademy-ads-lab/
-├── index.html          # structure de la page (header, onglets, conteneur)
-├── css/styles.css      # charte graphique MBAcademy et mise en page
-├── js/app.js           # logique : calculs, curseurs, projets, graphiques
-└── assets/favicon.svg  # logo MB
+├── index.php           # l'application (accessible uniquement connecté)
+├── login.php           # page de connexion
+├── logout.php          # déconnexion
+├── setup.php           # création du compte, une seule fois
+├── api.php             # lecture / enregistrement des projets
+├── auth/
+│   ├── bootstrap.php   # sessions, sécurité, limitation des tentatives
+│   ├── .htaccess       # dossier interdit au navigateur
+│   └── config.php      # créé par setup.php (jamais dans Git)
+├── data/               # projets + sauvegardes (jamais dans Git, interdit au navigateur)
+├── css/styles.css
+├── js/app.js
+├── assets/favicon.svg
+└── .htaccess           # HTTPS forcé, index.php par défaut, fichiers internes bloqués
 ```
+
+## Prérequis
+
+Un hébergement avec **PHP 7.4 ou plus** (Hostinger Premium, Business ou Cloud) et le **SSL activé**. Pas de base de données nécessaire.
+
+## Installation sur Hostinger
+
+1. **SSL** : hPanel → Sécurité → SSL → activer sur le domaine.
+2. **Envoi des fichiers**, au choix :
+   - hPanel → Avancé → **Git** : dépôt `https://github.com/SalahO/mbacademy-ads-lab.git`, branche `main`, dossier `public_html` (vide). Puis « Déployer ».
+   - ou Gestionnaire de fichiers / FTP : copier tout le contenu dans `public_html/`.
+3. **Créer le compte tout de suite** : ouvrir `https://votre-domaine/` → la page « Créer votre compte » s'affiche. Choisir identifiant et mot de passe (10 caractères minimum). La page se désactive ensuite.
+4. Les projets déjà présents dans le navigateur sont envoyés sur le serveur à la première connexion.
+
+> Tant que le compte n'est pas créé, n'importe qui ouvrant le site pourrait le créer à votre place : faites l'étape 3 juste après le déploiement.
+
+## Changer le mot de passe
+
+Gestionnaire de fichiers → supprimer `auth/config.php` → rouvrir le site → recréer le compte. Les projets (`data/`) sont conservés.
+
+## Données et sauvegardes
+
+- Projets : `data/store.json`.
+- Copies de secours automatiques : `data/backups/` (une toutes les 10 minutes au plus, 30 conservées). Pour restaurer, remplacer `store.json` par une copie.
+- Après 5 mots de passe erronés, l'adresse IP est bloquée 15 minutes.
+- Session fermée après 8 heures d'inactivité.
 
 ## Tester en local
 
-Ouvrir `index.html` dans un navigateur suffit. Pour un rendu identique à la production :
-
 ```bash
-python3 -m http.server 8080
+php -S 127.0.0.1:8080
 ```
 
-puis ouvrir http://localhost:8080
-
-## Déployer
-
-N'importe quel hébergeur de fichiers statiques convient. Il suffit d'envoyer le dossier tel quel.
-
-- **Netlify** : app.netlify.com → « Add new site » → « Deploy manually » → glisser le dossier.
-- **Vercel** : `npx vercel` dans le dossier (Framework : « Other », pas de commande de build).
-- **GitHub Pages** : pousser le dossier dans un dépôt, puis Settings → Pages → branche `main`, dossier `/root`.
-- **Hébergement classique (OVH, o2switch, Hostinger…)** : envoyer le contenu du dossier par FTP dans `public_html/` ou `www/`.
-
-## Données
-
-- Les projets sont enregistrés dans le `localStorage` du navigateur de chaque utilisateur (clé `mba-adslab-v3`).
-- Aucune donnée n'est envoyée à un serveur. Chaque élève a ses propres projets.
-- Sauvegarde et partage : bouton « Exporter » sur la carte d'un projet, puis « Importer comme nouveau projet » dans l'onglet Projets.
-
-## Dépendances externes
-
-Uniquement les polices Google Fonts (Inter, Plus Jakarta Sans). Sans connexion, le site utilise les polices système.
+puis ouvrir http://127.0.0.1:8080

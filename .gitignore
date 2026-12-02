@@ -1,2 +1,7 @@
 *.zip
 .DS_Store
+
+# Compte et données : restent uniquement sur le serveur
+auth/config.php
+data/*
+!data/.htaccess

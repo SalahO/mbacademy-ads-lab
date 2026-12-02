@@ -37,7 +37,47 @@ function loadStore(){
 }
 let STORE=loadStore(); STORE.projects.forEach(fixUi);
 let S=STORE.projects.find(p=>p.id===STORE.current)||STORE.projects[0];
-function save(touch=true){ if(touch) S.updated=Date.now(); STORE.current=S.id; try { localStorage.setItem(KEY2, JSON.stringify(STORE)); } catch(e){} }
+
+/* ---------- synchronisation avec le serveur (compte connecté) ---------- */
+const CSRF=document.querySelector('meta[name="csrf-token"]')?.content||'';
+const SERVER=!!CSRF;
+let syncTimer=null, syncing=false, pending=false;
+function setSaveState(cls,txt){ const el=document.getElementById('save-state'); if(el){ el.className='save-state '+cls; el.textContent=txt; } }
+function cacheLocal(){ try { localStorage.setItem(KEY2, JSON.stringify(STORE)); } catch(e){} }
+function save(touch=true){
+  if(touch) S.updated=Date.now(); STORE.current=S.id; cacheLocal();
+  if(SERVER){ setSaveState('wait','Enregistrement…'); clearTimeout(syncTimer); syncTimer=setTimeout(pushStore,700); }
+}
+async function pushStore(){
+  if(syncing){ pending=true; return; }
+  syncing=true;
+  try{
+    const r=await fetch('api.php',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':CSRF},body:JSON.stringify(STORE)});
+    if(r.status===401){ setSaveState('err','Session expirée'); location.href='login.php'; return; }
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    setSaveState('ok','Enregistré');
+  }catch(e){
+    setSaveState('err','Non enregistré, nouvel essai…'); clearTimeout(syncTimer); syncTimer=setTimeout(pushStore,5000);
+  }finally{
+    syncing=false; if(pending){ pending=false; pushStore(); }
+  }
+}
+async function pullStore(){
+  try{
+    const r=await fetch('api.php',{credentials:'same-origin',cache:'no-store'});
+    if(r.status===401){ location.href='login.php'; return; }
+    const j=await r.json();
+    if(j.store && Array.isArray(j.store.projects) && j.store.projects.length){
+      STORE=j.store; STORE.projects.forEach(fixUi);
+      S=STORE.projects.find(p=>p.id===STORE.current)||STORE.projects[0];
+      cacheLocal(); setSaveState('ok','Synchronisé');
+    } else {
+      await pushStore(); // premier lancement : les projets du navigateur partent sur le serveur
+    }
+  }catch(e){ setSaveState('err','Hors ligne : copie locale'); }
+}
+window.addEventListener('beforeunload',e=>{ if(SERVER&&(syncTimer||syncing)&&document.getElementById('save-state')?.classList.contains('wait')){ e.preventDefault(); e.returnValue=''; } });
+document.addEventListener('submit',e=>{ if(e.target.id==='logout-form'){ try { localStorage.removeItem(KEY2); } catch(err){} } });
 
 /* ---------- format ---------- */
 const nf = (d=0) => new Intl.NumberFormat('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -703,6 +743,6 @@ document.addEventListener('click',e=>{
   }
 });
 
-renderProjSel();
-setTab(STORE.tab||'dashboard');
+const boot=()=>{ renderProjSel(); setTab(STORE.tab||'dashboard'); };
+if(SERVER) pullStore().then(boot); else boot();
 })();
