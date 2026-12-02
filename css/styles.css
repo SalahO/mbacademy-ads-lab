@@ -289,3 +289,9 @@ textarea.notes{min-height:64px;font:13px var(--f-body);resize:vertical}
 .auth-err{background:var(--bad-soft);color:var(--bad);border-radius:10px;padding:10px 12px;font-size:13px;font-weight:500}
 .auth-ok{background:var(--good-soft);color:var(--good);border-radius:10px;padding:10px 12px;font-size:13px;font-weight:500}
 .auth-foot{text-align:center;font-size:12px;color:var(--muted)}
+
+/* ---------- devise ---------- */
+.cur-pick{display:inline-flex;background:var(--sunk);border:1px solid var(--line);border-radius:99px;padding:2px;gap:2px}
+.cur-pick button{border:0;background:transparent;color:var(--muted);font:700 13px var(--f-body);min-width:32px;padding:4px 10px;border-radius:99px;cursor:pointer}
+.cur-pick button:hover{color:var(--ink)}
+.cur-pick button[aria-pressed="true"]{background:var(--grad);color:#fff;box-shadow:0 4px 10px -4px rgba(255,90,31,.6)}

@@ -81,7 +81,14 @@ document.addEventListener('submit',e=>{ if(e.target.id==='logout-form'){ try { l
 
 /* ---------- format ---------- */
 const nf = (d=0) => new Intl.NumberFormat('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
-const money = (v,d) => v==null||!isFinite(v) ? '—' : nf(d ?? (Math.abs(v)>=1000?0:2)).format(v)+' '+S.cfg.devise;
+const CURRENCIES = [['€','Euro'],['$','Dollar'],['£','Livre']];
+const PREFIX_CUR = ['$','£'];
+const money = (v,d) => {
+  if(v==null||!isFinite(v)) return '—';
+  const cur=S.cfg.devise||'€', txt=nf(d ?? (Math.abs(v)>=1000?0:2)).format(Math.abs(v));
+  return PREFIX_CUR.includes(cur) ? (v<0?'-':'')+cur+txt : (v<0?'-':'')+txt+'\u202f'+cur;
+};
+const curPicker = () => `<div class="cur-pick" role="group" aria-label="Devise">${CURRENCIES.map(([c,l])=>`<button type="button" data-cur="${c}" aria-pressed="${S.cfg.devise===c}" title="${l}">${c}</button>`).join('')}</div>`;
 const pct = (v,d=2) => v==null||!isFinite(v) ? '—' : nf(d).format(v*100)+' %';
 const int = v => v==null||!isFinite(v) ? '—' : nf(0).format(v);
 const x2 = v => v==null||!isFinite(v) ? '—' : nf(2).format(v)+'×';
@@ -189,7 +196,7 @@ function structCol(kind,title,list,withLp){
 function renderCalib(){
   view.innerHTML = `
   <div class="intro"><div><h2>Calibrage</h2><p class="muted">Réglez l'économie du produit, vos hypothèses média et la structure du test. Tous les calculs des autres onglets en dépendent.</p></div>
-    <div class="field" style="width:120px"><label for="cfg-devise">Devise</label><input class="txt" id="cfg-devise" data-cfgtxt="devise" value="${esc(S.cfg.devise)}" maxlength="4"></div></div>
+    <div class="field"><span class="small muted" style="font-weight:500">Devise</span>${curPicker()}</div></div>
   <div class="grid2">
     <div class="stack">
       ${GROUPS.map(g=>`<section class="panel"><div class="panel-h"><h3>${g.t}</h3><p class="note">${g.n}</p></div><div class="fields">${g.f.map(field).join('')}</div></section>`).join('')}
@@ -458,7 +465,7 @@ function renderDash(){
     <h1>Pilotez la <span class="hl">rentabilité</span> de vos publicités</h1>
     <p>Arrêtez de deviner. Bougez les curseurs, le profit se recalcule en temps réel.</p></section>
   <div class="dash">
-    <aside class="card ctrl" aria-label="Réglages"><div class="ctrl-h"><h3>Réglages</h3><button class="btn ghost" id="dash-reset">Réinitialiser</button></div>
+    <aside class="card ctrl" aria-label="Réglages"><div class="ctrl-h"><h3>Réglages</h3><div class="row">${curPicker()}<button class="btn ghost" id="dash-reset">Réinitialiser</button></div></div>
       ${SL.map(g=>`<div class="sl-g"><span class="sl-gt">${g.g}</span>${g.items.map(slHTML).join('')}</div>`).join('')}
       <p class="note">Ces curseurs modifient aussi le Calibrage. Les autres réglages (frais de paiement, profit visé, confiance) sont dans l'onglet Calibrage.</p></aside>
     <div class="stack">
@@ -579,6 +586,7 @@ function updateDash(){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.cur){ S.cfg.devise=b.dataset.cur; save(); setTab(STORE.tab); return; }
   if(b.id==='dash-reset'){const D=defaults(); SL.forEach(g=>g.items.forEach(it=>{if(it[6]==='dash')S.ui.dash[it[0]]=D.ui.dash[it[0]]; else S.cfg[it[0]]=D.cfg[it[0]];})); save(); renderDash();}
   if(b.id==='copy-sum'){const txt=document.getElementById('summary').innerText; const ok=()=>{b.textContent='Copié';setTimeout(()=>b.textContent='Copier',1500)};
     try{navigator.clipboard.writeText(txt).then(ok,()=>{b.textContent='Copie bloquée'});}catch(err){b.textContent='Copie bloquée';}}
@@ -685,7 +693,6 @@ document.addEventListener('input',e=>{
   if(t.dataset.pf){ const p=STORE.projects.find(x=>x.id===t.dataset.pid); if(p){ p[t.dataset.pf]=t.value; p.updated=Date.now(); save(false); if(t.dataset.pf==='nom') renderProjSel(); } return; }
   if(t.dataset.sl){ onSlider(t); return; }
   if(t.dataset.cfg){ S.cfg[t.dataset.cfg]=num(t.value); save(); const s=document.getElementById('seuils'); if(s) s.innerHTML=seuilsHTML(); return; }
-  if(t.dataset.cfgtxt){ S.cfg.devise=t.value.slice(0,4)||'€'; save(); return; }
   if(t.dataset.struct){ const it=S[t.dataset.struct].find(x=>x.id===t.dataset.id); if(it){it[t.dataset.f]=t.value; save();} return; }
   if(t.dataset.cell){
     const k=t.dataset.cell; S.data[k]=S.data[k]||blank(); S.data[k][t.dataset.f]=t.value;
@@ -698,7 +705,6 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.dataset.cfgtxt){ renderCalib(); return; }
   if(t.dataset.metric){ S.ui.metrics[t.dataset.metric]=t.value; save(); renderAnalyse(); return; }
   if(t.dataset.sim && t.tagName==='SELECT'){ S.ui.sim.cell=t.value; save(); document.getElementById('sim-out').innerHTML=simHTML(); }
 });
