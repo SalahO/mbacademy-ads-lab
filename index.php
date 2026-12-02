@@ -29,6 +29,7 @@ $csrf = csrf_token();
       <button role="tab" data-tab="projets">Projets</button>
       <button role="tab" data-tab="dashboard">Dashboard</button>
       <button role="tab" data-tab="calibrage">Calibrage</button>
+      <button role="tab" data-tab="structure">Structure</button>
       <button role="tab" data-tab="budget">Plan de budget</button>
       <button role="tab" data-tab="resultats">Résultats</button>
       <button role="tab" data-tab="analyse">Analyse A/B</button>

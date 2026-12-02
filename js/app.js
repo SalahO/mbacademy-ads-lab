@@ -127,9 +127,11 @@ function derive(m){
   d.profit=m.rev*((1-c.retours/100)*c.marge/100-c.paiement/100)-m.conv*c.fraisCmd-m.spend;
   return d;
 }
+const isOn = x => x.statut!=='pause';
+const CA = () => S.campagnes.filter(isOn), AU = () => S.audiences.filter(isOn), CR = () => S.creas.filter(isOn);
 function cells(){
   const out=[];
-  for(const c of S.campagnes) for(const a of S.audiences) for(const k of S.creas){
+  for(const c of CA()) for(const a of AU()) for(const k of CR()){
     const key=`${c.id}|${a.id}|${k.id}`; out.push({key,campagne:c,audience:a,crea:k,raw:S.data[key]||blank()});
   }
   return out;
@@ -155,7 +157,7 @@ const view = document.getElementById('view');
 function setTab(t){
   STORE.tab=t; save(false);
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t?'true':'false'));
-  ({projets:renderProjets,dashboard:renderDash,calibrage:renderCalib,budget:renderBudget,resultats:renderResults,analyse:renderAnalyse}[t]||renderDash)();
+  ({projets:renderProjets,dashboard:renderDash,calibrage:renderCalib,structure:renderStructure,budget:renderBudget,resultats:renderResults,analyse:renderAnalyse}[t]||renderDash)();
 }
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]'); if(b) setTab(b.dataset.tab);});
 const exempleBanner = () => S.exemple ? `<div class="banner"><b>Données d'exemple.</b> Les résultats affichés sont fictifs. Saisissez vos chiffres dans l'onglet Résultats ou videz-les depuis le Calibrage.</div>` : '';
@@ -185,14 +187,6 @@ function seuilsHTML(){
   <div class="seuil"><div class="lbl">CPA cible<small>pour ${nf(1).format(c.profitCible)} % de profit net</small></div><b class="pos">${money(e.cpaCible)}</b></div>
   <div class="seuil"><div class="lbl">ROAS cible</div><b class="pos">${x2(e.roasCible)}</b></div>`;
 }
-function structCol(kind,title,list,withLp){
-  return `<div class="struct-col"><h3>${title}</h3>
-    ${list.map((it,i)=>`<div class="struct-row"><span class="dot" style="--c:${PALETTE[i%PALETTE.length]}"></span>
-      <input class="txt" id="st-${kind}-${it.id}" data-struct="${kind}" data-id="${it.id}" data-f="nom" value="${esc(it.nom)}" aria-label="Nom">
-      ${withLp?`<input class="txt" id="st-${kind}-${it.id}-lp" data-struct="${kind}" data-id="${it.id}" data-f="lp" value="${esc(it.lp)}" aria-label="Landing page" style="max-width:110px">`:''}
-      <button class="btn icon" data-del="${kind}" data-id="${it.id}" ${list.length<=1?'disabled':''} aria-label="Supprimer">✕</button></div>`).join('')}
-    <div><button class="btn" data-add="${kind}" ${list.length>=4?'disabled':''}>+ Ajouter</button></div></div>`;
-}
 function renderCalib(){
   view.innerHTML = `
   <div class="intro"><div><h2>Calibrage</h2><p class="muted">Réglez l'économie du produit, vos hypothèses média et la structure du test. Tous les calculs des autres onglets en dépendent.</p></div>
@@ -200,9 +194,8 @@ function renderCalib(){
   <div class="grid2">
     <div class="stack">
       ${GROUPS.map(g=>`<section class="panel"><div class="panel-h"><h3>${g.t}</h3><p class="note">${g.n}</p></div><div class="fields">${g.f.map(field).join('')}</div></section>`).join('')}
-      <section class="panel"><div class="panel-h"><h3>Structure du test</h3><p class="note">Chaque campagne a sa landing page. Chaque audience reçoit toutes les créas. ${S.campagnes.length*S.audiences.length*S.creas.length} cellules au total.</p></div>
-        <div class="struct">${structCol('campagnes','Campagnes · LP',S.campagnes,true)}${structCol('audiences','Audiences',S.audiences)}${structCol('creas','Créas',S.creas)}</div>
-      </section>
+      <section class="panel"><div class="panel-h"><h3>Structure du test</h3><button class="btn" data-tab-go="structure">Gérer campagnes, audiences et créas</button></div>
+        <p class="note">${CA().length} campagne(s) × ${AU().length} audience(s) × ${CR().length} créa(s) actives = ${CA().length*AU().length*CR().length} cellules testées.</p></section>
       <section class="panel"><div class="panel-h"><h3>Données</h3><p class="note">Les données restent dans ce navigateur. Copiez l'export pour les garder ou les transférer.</p></div>
         <div class="row"><button class="btn" id="btn-export">Copier l'export JSON</button><button class="btn" id="btn-import">Importer un JSON</button>
           <button class="btn danger" data-confirm="clear">Vider les résultats</button><button class="btn danger" data-confirm="reset">Revenir à l'exemple</button></div>
@@ -217,7 +210,7 @@ function renderCalib(){
 function plan(mdeOverride){
   const c=S.cfg,e=eco(),mde=(mdeOverride??c.mde)/100;
   const ctr=c.ctr/100,cvr=c.cvr/100,cpc=ctr?c.cpm/(1000*ctr):Infinity,cpa=cvr?cpc/cvr:Infinity;
-  const nCamp=S.campagnes.length,nCrea=S.creas.length,nCells=nCamp*S.audiences.length*nCrea;
+  const nCamp=CA().length,nCrea=CR().length,nCells=nCamp*AU().length*nCrea;
   const nLP=sampleSize(cvr,cvr*(1+mde)), budgetLP=nLP*nCamp*cpc;
   const nCr=sampleSize(ctr,ctr*(1+mde)), budgetCr=nCr*nCrea*c.cpm/1000;
   const budgetTerrain=nCells*c.killMult*Math.max(e.cpaCible,0);
@@ -234,9 +227,9 @@ function renderBudget(){
   const scen=[['Pessimiste',0.6],['Réaliste',1],['Optimiste',1.4]].map(([n,f])=>{const o=outcome(p.reco,p.cpa/f);return `<tr><td>${n}</td><td class="n">${pct(c.cvr/100*f)}</td><td class="n">${money(p.cpa/f)}</td><td class="n">${nf(1).format(o.conv)}</td><td class="n">${money(o.rev)}</td><td class="n">${x2(o.roas)}</td><td class="n">${signMoney(o.profit)}</td></tr>`}).join('');
   const sens=[15,20,30,40,50].map(m=>{const q=plan(m);return `<tr${m===c.mde?' class="total"':''}><td>${m} %</td><td class="n">${int(q.nLP)}</td><td class="n">${money(q.budgetLP,0)}</td><td class="n">${money(q.reco,0)}</td><td class="n">${isFinite(q.jours)?nf(0).format(Math.ceil(q.jours))+' j':'—'}</td></tr>`}).join('');
   const perCellDay=c.budgetJour/p.nCells;
-  const tree=S.campagnes.map((cp,i)=>`<div class="tree-c" style="--c:${PALETTE[i%PALETTE.length]}"><div class="tree-row"><b>${esc(cp.nom)} <span class="muted small">→ ${esc(cp.lp)}</span></b><span class="num">${money(perCellDay*S.audiences.length*S.creas.length)}/j</span></div>
-    ${S.audiences.map(a=>`<div class="tree-a"><div class="tree-row"><span>${esc(a.nom)}</span><span class="num muted">${money(perCellDay*S.creas.length)}/j</span></div>
-      ${S.creas.map(k=>`<div class="tree-row small muted" style="padding-left:12px"><span>${esc(k.nom)}</span><span class="num">${money(perCellDay)}/j · ${money(p.reco/p.nCells,0)} au total</span></div>`).join('')}</div>`).join('')}</div>`).join('');
+  const tree=CA().map((cp,i)=>`<div class="tree-c" style="--c:${PALETTE[i%PALETTE.length]}"><div class="tree-row"><b>${esc(cp.nom)} <span class="muted small">→ ${esc(cp.lp)}</span></b><span class="num">${money(perCellDay*AU().length*CR().length)}/j</span></div>
+    ${AU().map(a=>`<div class="tree-a"><div class="tree-row"><span>${esc(a.nom)}</span><span class="num muted">${money(perCellDay*CR().length)}/j</span></div>
+      ${CR().map(k=>`<div class="tree-row small muted" style="padding-left:12px"><span>${esc(k.nom)}</span><span class="num">${money(perCellDay)}/j · ${money(p.reco/p.nCells,0)} au total</span></div>`).join('')}</div>`).join('')}</div>`).join('');
   view.innerHTML=`
   <div class="intro"><div><h2>Plan de budget</h2><p class="muted">Combien dépenser pour que le test LP et le test créa donnent une réponse fiable, et ce que ça rapporte selon le scénario. Basé sur le Calibrage.</p></div></div>
   <div class="kpis">
@@ -249,8 +242,8 @@ function renderBudget(){
     <div class="stack">
       <section class="panel"><div class="panel-h"><h3>Budget nécessaire pour un test fiable</h3><span class="small muted">${nf(0).format(c.confiance)} % de confiance · puissance ${nf(0).format(c.puissance)} % · écart ≥ ${nf(0).format(c.mde)} %</span></div>
         <div class="tbl-wrap"><table><thead><tr><th>Test</th><th class="n">Volume par variante</th><th class="n">Budget</th></tr></thead><tbody>
-          <tr><td>Landing pages (${S.campagnes.length}) · conversion</td><td class="n">${int(p.nLP)} clics</td><td class="n">${money(p.budgetLP,0)}</td></tr>
-          <tr><td>Créas (${S.creas.length}) · CTR</td><td class="n">${int(p.nCr)} impressions</td><td class="n">${money(p.budgetCr,0)}</td></tr>
+          <tr><td>Landing pages (${CA().length}) · conversion</td><td class="n">${int(p.nLP)} clics</td><td class="n">${money(p.budgetLP,0)}</td></tr>
+          <tr><td>Créas (${CR().length}) · CTR</td><td class="n">${int(p.nCr)} impressions</td><td class="n">${money(p.budgetCr,0)}</td></tr>
           <tr><td>Règle terrain · ${nf(1).format(c.killMult)} × CPA cible par cellule</td><td class="n">${p.nCells} cellules</td><td class="n">${money(p.budgetTerrain,0)}</td></tr>
           <tr class="total"><td>Budget de test recommandé</td><td class="n">${isFinite(p.jours)?nf(0).format(Math.ceil(p.jours))+' jours à '+money(c.budgetJour,0)+'/j':'—'}</td><td class="n">${money(p.reco,0)}</td></tr>
         </tbody></table></div>
@@ -278,10 +271,10 @@ function derivedTds(d){
 const HEAD=`<tr><th>Audience</th><th>Créa</th>${INPUT_COLS.map(([,l])=>`<th class="n input-col">${l}</th>`).join('')}<th class="n">CTR</th><th class="n">CPC</th><th class="n">Conv.</th><th class="n">CPA</th><th class="n">ROAS</th><th class="n">Profit</th><th>Statut</th></tr>`;
 function renderResults(){
   const all=cells();
-  const sections=S.campagnes.map((cp,i)=>{
-    const rows=S.audiences.map(a=>S.creas.map((k,j)=>{
+  const sections=CA().map((cp,i)=>{
+    const rows=AU().map(a=>CR().map((k,j)=>{
       const key=`${cp.id}|${a.id}|${k.id}`, r=S.data[key]||blank(), d=derive(base(r));
-      return `<tr>${j===0?`<td class="aud" rowspan="${S.creas.length}">${esc(a.nom)}</td>`:''}<td><span class="dot" style="--c:${PALETTE[j%PALETTE.length]};margin-right:6px"></span>${esc(k.nom)}</td>
+      return `<tr>${j===0?`<td class="aud" rowspan="${CR().length}">${esc(a.nom)}</td>`:''}<td><span class="dot" style="--c:${PALETTE[j%PALETTE.length]};margin-right:6px"></span>${esc(k.nom)}</td>
         ${INPUT_COLS.map(([f])=>`<td class="n"><input class="cell-in" type="number" step="any" min="0" inputmode="decimal" id="d-${sid(key)}-${f}" data-cell="${key}" data-f="${f}" value="${esc(r[f])}" ${f==='rev'?`placeholder="${esc(nf(0).format(num(r.conv)*S.cfg.aov))}"`:''} aria-label="${f}"></td>`).join('')}
         ${derivedTds(d).replace('<td class="n">',`<td class="n" data-dv="${key}">`)}</tr>`;
     }).join('')).join('');
@@ -305,7 +298,7 @@ function totalRow(label,d){
 }
 function refreshResults(){
   const all=cells();
-  for(const cp of S.campagnes){
+  for(const cp of CA()){
     const el=document.getElementById('tot-'+cp.id); if(el) el.innerHTML=totalRow('Total '+esc(cp.nom),agg(all.filter(x=>x.campagne.id===cp.id)));
   }
   const t=document.getElementById('tot-all'); if(t) t.innerHTML=totalRow('Total général',agg(all)).replace('<td colspan="2">','<td colspan="2" style="min-width:180px">');
@@ -318,9 +311,9 @@ const METRICS={
   cpi:{label:'Ventes pour 1 000 impressions',num:'conv',den:'imp',unit:'impressions',fmt:v=>v==null?'—':nf(2).format(v*1000)}
 };
 const DIMS={
-  campagne:{title:'Landing pages',list:()=>S.campagnes,name:e=>`${e.lp}`,sub:e=>e.nom},
-  crea:{title:'Créas',list:()=>S.creas,name:e=>e.nom},
-  audience:{title:'Audiences',list:()=>S.audiences,name:e=>e.nom}
+  campagne:{title:'Landing pages',list:()=>CA(),name:e=>`${e.lp}`,sub:e=>e.nom},
+  crea:{title:'Créas',list:()=>CR(),name:e=>e.nom},
+  audience:{title:'Audiences',list:()=>AU(),name:e=>e.nom}
 };
 function compare(dim,subset){
   const D=DIMS[dim],M=METRICS[S.ui.metrics[dim]],all=subset||cells();
@@ -354,7 +347,7 @@ function compareBlock(dim){
     ${r.groups.map(g=>`<tr><td>${esc(r.D.name(g.e))}</td><td class="n">${int(g.d[r.M.den])}</td><td class="n">${money(g.d.spend)}</td><td class="n">${int(g.d.conv)}</td><td class="n">${money(g.d.cpa)}</td><td class="n">${x2(g.d.roas)}</td><td class="n">${g.d.spend?signMoney(g.d.profit):'—'}</td></tr>`).join('')}</tbody></table></div>`;
   let nested='';
   if(dim==='crea'){
-    nested=`<div class="subrows"><span class="small muted">Créa gagnante dans chaque campagne</span>${S.campagnes.map(cp=>{const s=compare('crea',cells().filter(x=>x.campagne.id===cp.id));const vt=verdictText(s);return `<div class="subrow"><span>${esc(cp.nom)} <span class="muted small">(${esc(cp.lp)})</span></span><span><span class="pill p-${vt.cls}">${vt.cls==='mute'?'Indécis':esc(s.D.name(s.leader.e))}</span> <span class="small muted num">${pct(s.conf,0)}</span></span></div>`}).join('')}</div>`;
+    nested=`<div class="subrows"><span class="small muted">Créa gagnante dans chaque campagne</span>${CA().map(cp=>{const s=compare('crea',cells().filter(x=>x.campagne.id===cp.id));const vt=verdictText(s);return `<div class="subrow"><span>${esc(cp.nom)} <span class="muted small">(${esc(cp.lp)})</span></span><span><span class="pill p-${vt.cls}">${vt.cls==='mute'?'Indécis':esc(s.D.name(s.leader.e))}</span> <span class="small muted num">${pct(s.conf,0)}</span></span></div>`}).join('')}</div>`;
   }
   return `<section class="panel"><div class="panel-h"><h3>${r.D.title}</h3>
       <select class="txt" style="width:auto" id="metric-${dim}" data-metric="${dim}" aria-label="Indicateur comparé">${Object.entries(METRICS).map(([k,m])=>`<option value="${k}" ${S.ui.metrics[dim]===k?'selected':''}>${m.label}</option>`).join('')}</select></div>
@@ -369,7 +362,7 @@ function bestCombo(){
   if(!lp||!cr||!au) return null;
   const all=cells(),lpD=agg(all.filter(x=>x.campagne.id===lp.e.id)),crD=agg(all.filter(x=>x.crea.id===cr.e.id)),tot=agg(all);
   const ctr=crD.ctr,cvr=lpD.cvr,cpm=tot.cpm;
-  return {label:`${S.campagnes.find(c=>c.id===lp.e.id).lp} × ${au.e.nom} × ${cr.e.nom}`,cpa:ctr&&cvr?cpm/(1000*ctr*cvr):null};
+  return {label:`${CA().find(c=>c.id===lp.e.id).lp} × ${au.e.nom} × ${cr.e.nom}`,cpa:ctr&&cvr?cpm/(1000*ctr*cvr):null};
 }
 function simHTML(){
   const c=S.cfg,sim=S.ui.sim; let cpa=null,label='';
@@ -385,9 +378,9 @@ function simHTML(){
 function renderAnalyse(){
   const all=cells(),t=agg(all),e=eco();
   const vs=['campagne','crea','audience'].map(d=>{const r=compare(d),v=verdictText(r);return `<div class="verdict" style="--vc:${v.cls==='good'?'var(--good)':v.cls==='warn'?'var(--warn)':'var(--line)'}"><span class="what">${r.D.title}</span><span class="who">${v.who}</span><span class="small muted">${v.txt}</span></div>`}).join('');
-  const matrix=`<div class="tbl-wrap"><table class="matrix"><thead><tr><th style="text-align:left">Campagne · Audience</th>${S.creas.map(k=>`<th>${esc(k.nom)}</th>`).join('')}</tr></thead><tbody>
-    ${S.campagnes.map((cp,i)=>S.audiences.map(a=>`<tr><td style="text-align:left"><span class="dot" style="--c:${PALETTE[i%PALETTE.length]};margin-right:6px"></span>${esc(cp.nom)} · ${esc(a.nom)}</td>
-      ${S.creas.map(k=>{const d=derive(base(S.data[`${cp.id}|${a.id}|${k.id}`]||blank())),s=status(d);return `<td class="mx"><div class="mx-cell mx-${s.cls}"><b>${money(d.cpa)}</b><span class="small muted">ROAS ${x2(d.roas)} · ${int(d.conv)} v.</span>${pill(s)}</div></td>`}).join('')}</tr>`).join('')).join('')}
+  const matrix=`<div class="tbl-wrap"><table class="matrix"><thead><tr><th style="text-align:left">Campagne · Audience</th>${CR().map(k=>`<th>${esc(k.nom)}</th>`).join('')}</tr></thead><tbody>
+    ${CA().map((cp,i)=>AU().map(a=>`<tr><td style="text-align:left"><span class="dot" style="--c:${PALETTE[i%PALETTE.length]};margin-right:6px"></span>${esc(cp.nom)} · ${esc(a.nom)}</td>
+      ${CR().map(k=>{const d=derive(base(S.data[`${cp.id}|${a.id}|${k.id}`]||blank())),s=status(d);return `<td class="mx"><div class="mx-cell mx-${s.cls}"><b>${money(d.cpa)}</b><span class="small muted">ROAS ${x2(d.roas)} · ${int(d.conv)} v.</span>${pill(s)}</div></td>`}).join('')}</tr>`).join('')).join('')}
   </tbody></table></div>`;
   const opts=[`<option value="reco" ${S.ui.sim.cell==='reco'?'selected':''}>Combinaison recommandée (meilleure LP × audience × créa)</option>`,...all.map(x=>`<option value="${x.key}" ${S.ui.sim.cell===x.key?'selected':''}>${esc(x.campagne.nom)} · ${esc(x.audience.nom)} · ${esc(x.crea.nom)}</option>`)].join('');
   view.innerHTML=`${exempleBanner()}
@@ -557,7 +550,7 @@ function updateDash(){
   document.getElementById('funnel').innerHTML=[['Budget',money(c.budgetJour,0),100,1,`CPM ${money(c.cpm)}`],['Impressions',int(imp),100,.9,`CTR ${pct(c.ctr/100)} · CPC ${money(M.cpc)}`],['Clics',int(clk),lg(clk),.75,`Conversion ${pct(c.cvr/100)}`],['Ventes',nf(1).format(sales),Math.max(lg(sales),6),.6,`CPA ${money(cur.cpa)}`]]
     .map(([l,v,w,o,r])=>`<div class="f-row"><div class="f-top"><span>${l}</span><b>${v}</b></div><div class="f-bar" style="width:${w.toFixed(1)}%;--o:${o}"></div><span class="f-rate">${r}</span></div>`).join('');
 
-  const d=S.ui.dash,nC=S.campagnes.length,nK=S.creas.length;
+  const d=S.ui.dash,nC=CA().length,nK=CR().length;
   const cvrB=c.cvr*(1+d.liftLP/100),ctrB=c.ctr*(1+d.liftCrea/100);
   const nLP=sampleSize(c.cvr/100,cvrB/100),dLP=nLP/(clk/nC);
   const nCr=sampleSize(c.ctr/100,ctrB/100),dCr=nCr/(imp/nK);
@@ -567,8 +560,8 @@ function updateDash(){
   const win=model({cvr:Math.max(c.cvr,cvrB),ctr:Math.max(c.ctr,ctrB)}).cur;
   document.getElementById('ab-sub').textContent=`${nf(0).format(S.cfg.confiance)} % de confiance`;
   document.getElementById('ab').innerHTML=`
-    <div class="ab-row"><div class="ab-top"><span>Landing pages</span><span class="chip ${dCls(dLP)}">Verdict : ${days(dLP)}</span></div>${bars(esc(S.campagnes[0]?.lp||'LP A'),c.cvr,esc(S.campagnes[1]?.lp||'LP B'),cvrB)}</div>
-    <div class="ab-row"><div class="ab-top"><span>Créas</span><span class="chip ${dCls(dCr)}">Verdict : ${days(dCr)}</span></div>${bars(esc(S.creas[0]?.nom||'Créa A'),c.ctr,esc(S.creas[1]?.nom||'Créa B'),ctrB)}</div>
+    <div class="ab-row"><div class="ab-top"><span>Landing pages</span><span class="chip ${dCls(dLP)}">Verdict : ${days(dLP)}</span></div>${bars(esc(CA()[0]?.lp||'LP A'),c.cvr,esc(CA()[1]?.lp||'LP B'),cvrB)}</div>
+    <div class="ab-row"><div class="ab-top"><span>Créas</span><span class="chip ${dCls(dCr)}">Verdict : ${days(dCr)}</span></div>${bars(esc(CR()[0]?.nom||'Créa A'),c.ctr,esc(CR()[1]?.nom||'Créa B'),ctrB)}</div>
     <div class="ab-win">Si les gagnants se confirment, le CPA passe de <b>${money(cur.cpa)}</b> à <b>${money(win.cpa)}</b> et le profit de <b>${money(cur.profit,0)}</b> à <b class="${win.profit>=0?'pos':'neg'}">${money(win.profit,0)}</b> par mois.</div>`;
 
   const acts=[];
@@ -687,13 +680,139 @@ document.addEventListener('change',e=>{
   switchProject(e.target.value); setTab(STORE.tab);
 });
 
+/* ================= STRUCTURE (CRUD campagnes / audiences / créas) ================= */
+const MAX_ITEMS = 6;
+const KINDS = {
+  campagnes:{title:'Campagnes & landing pages',one:'campagne',add:'Ajouter une campagne',
+    hint:'Une campagne = une landing page testée. Toutes les audiences et créas actives tournent sur chaque campagne.',
+    fields:[['nom','Nom de la campagne','text',true],['lp','Nom de la landing page','text',true],['url','URL de la landing page','url'],
+      ['plateforme','Plateforme','select',false,['Meta','Google','TikTok','Snapchat','Pinterest','Autre']],['notes','Notes','textarea']],
+    sub:it=>[it.lp&&`LP : ${it.lp}`,it.plateforme]},
+  audiences:{title:'Audiences',one:'audience',add:'Ajouter une audience',
+    hint:'Chaque audience reçoit toutes les créas actives, dans chaque campagne.',
+    fields:[['nom','Nom de l\'audience','text',true],['type','Type','select',false,['Broad','Intérêts','Lookalike','Retargeting','Clients existants','Autre']],
+      ['taille','Taille estimée','text'],['ciblage','Ciblage (âge, pays, intérêts…)','textarea']],
+    sub:it=>[it.type,it.taille&&`${it.taille} personnes`,it.ciblage]},
+  creas:{title:'Créas',one:'créa',add:'Ajouter une créa',
+    hint:'Les créas sont comparées entre elles sur toutes les campagnes et audiences.',
+    fields:[['nom','Nom de la créa','text',true],['format','Format','select',false,['Image','Vidéo','Carrousel','UGC','Autre']],
+      ['hook','Accroche','text'],['angle','Angle marketing','text'],['url','Lien vers le visuel','url']],
+    sub:it=>[it.format,it.hook&&`« ${it.hook} »`,it.angle]}
+};
+let EDIT = null; // {kind, id} ; id === 'new' pour une création
+const safeUrl = u => /^https?:\/\/[^\s"'<>]+$/i.test(String(u||'').trim()) ? String(u).trim() : '';
+function itemStats(id){
+  const list=[]; for(const k in S.data) if(k.split('|').includes(id)) list.push({raw:S.data[k]});
+  const t=agg(list); return t.spend||t.conv ? t : null;
+}
+function itemForm(kind,it){
+  const K=KINDS[kind], v=f=>esc(it?.[f]??'');
+  const fields=K.fields.map(([f,l,type,req,opts])=>{
+    const id=`sf-${f}`;
+    const input = type==='select' ? `<select class="txt" id="${id}" name="${f}"><option value="">—</option>${opts.map(o=>`<option ${it?.[f]===o?'selected':''}>${o}</option>`).join('')}</select>`
+      : type==='textarea' ? `<textarea class="txt" id="${id}" name="${f}" rows="2">${v(f)}</textarea>`
+      : `<input class="txt" id="${id}" name="${f}" type="${type==='url'?'url':'text'}" value="${v(f)}" ${req?'required':''} maxlength="${type==='url'?400:120}" ${type==='url'?'placeholder="https://"':''}>`;
+    return `<div class="field ${type==='textarea'?'wide':''}"><label for="${id}">${l}${req?' *':''}</label>${input}</div>`;
+  }).join('');
+  return `<form class="st-form" data-kind="${kind}" data-id="${it?it.id:'new'}" novalidate>
+    <h4>${it?`Modifier « ${esc(it.nom)} »`:K.add}</h4>
+    <div class="st-fields">${fields}</div>
+    <p class="auth-err st-err" hidden></p>
+    <div class="row"><button class="btn primary" type="submit">${it?'Enregistrer':'Créer'}</button><button class="btn" type="button" data-st-cancel="1">Annuler</button></div>
+  </form>`;
+}
+function itemRow(kind,it,i,list){
+  if(EDIT&&EDIT.kind===kind&&EDIT.id===it.id) return `<li>${itemForm(kind,it)}</li>`;
+  const K=KINDS[kind], paused=it.statut==='pause', st=itemStats(it.id), url=safeUrl(it.url);
+  const activeCount=list.filter(isOn).length;
+  const sub=K.sub(it).filter(Boolean).map(esc).join(' · ');
+  return `<li class="st-item${paused?' paused':''}">
+    <span class="dot" style="--c:${PALETTE[i%PALETTE.length]}"></span>
+    <div class="st-main"><div class="st-title"><b>${esc(it.nom)}</b>${paused?'<span class="pill p-mute">En pause</span>':'<span class="pill p-good">Active</span>'}</div>
+      ${sub?`<div class="small muted st-sub">${sub}</div>`:''}
+      ${url?`<a class="small st-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url.replace(/^https?:\/\//,'').slice(0,60))} ↗</a>`:''}
+      ${kind==='campagnes'&&it.notes?`<div class="small muted st-sub">${esc(it.notes)}</div>`:''}
+      <div class="small muted">${st?`Résultats : ${money(st.spend,0)} dépensés · ${int(st.conv)} ventes · CPA ${money(st.cpa)}`:'Aucun résultat saisi'}</div></div>
+    <div class="st-actions">
+      <button class="btn icon" data-st-move="-1" data-kind="${kind}" data-id="${it.id}" ${i===0?'disabled':''} aria-label="Monter">↑</button>
+      <button class="btn icon" data-st-move="1" data-kind="${kind}" data-id="${it.id}" ${i===list.length-1?'disabled':''} aria-label="Descendre">↓</button>
+      <button class="btn" data-st-edit="1" data-kind="${kind}" data-id="${it.id}">Modifier</button>
+      <button class="btn" data-st-dup="1" data-kind="${kind}" data-id="${it.id}" ${list.length>=MAX_ITEMS?'disabled':''}>Dupliquer</button>
+      <button class="btn" data-st-toggle="1" data-kind="${kind}" data-id="${it.id}" ${!paused&&activeCount<=1?'disabled title="Il faut au moins un élément actif"':''}>${paused?'Activer':'Mettre en pause'}</button>
+      <button class="btn danger" data-st-del="1" data-kind="${kind}" data-id="${it.id}" ${list.length<=1?'disabled':''}>Supprimer</button>
+    </div></li>`;
+}
+function renderStructure(){
+  const nC=CA().length,nA=AU().length,nK=CR().length;
+  const block=kind=>{
+    const K=KINDS[kind], list=S[kind];
+    return `<section class="panel"><div class="panel-h"><div><h3>${K.title} <span class="muted small">${list.length}/${MAX_ITEMS}</span></h3><p class="note">${K.hint}</p></div>
+      ${EDIT&&EDIT.kind===kind&&EDIT.id==='new'?'':`<button class="btn primary" data-st-new="${kind}" ${list.length>=MAX_ITEMS?'disabled':''}>+ ${K.add}</button>`}</div>
+      ${EDIT&&EDIT.kind===kind&&EDIT.id==='new'?itemForm(kind,null):''}
+      <ul class="st-list">${list.map((it,i)=>itemRow(kind,it,i,list)).join('')}</ul></section>`;
+  };
+  view.innerHTML=`
+  <div class="intro"><div><h2>Structure du test</h2><p class="muted">Créez, modifiez, mettez en pause ou supprimez vos campagnes, audiences et créas. Un élément en pause garde ses résultats mais sort des calculs.</p></div></div>
+  <div class="kpis">
+    <div class="kpi"><span>Campagnes actives</span><b>${nC}</b></div><div class="kpi"><span>Audiences actives</span><b>${nA}</b></div>
+    <div class="kpi"><span>Créas actives</span><b>${nK}</b></div><div class="kpi"><span>Cellules testées</span><b>${nC*nA*nK}</b><small>${nC} × ${nA} × ${nK}</small></div>
+  </div>
+  ${['campagnes','audiences','creas'].map(block).join('')}`;
+  const first=view.querySelector('.st-form input, .st-form select'); if(first) first.focus();
+}
+function stFind(kind,id){ return S[kind].find(x=>x.id===id); }
+document.addEventListener('submit',e=>{
+  const f=e.target.closest('.st-form'); if(!f) return;
+  e.preventDefault();
+  const kind=f.dataset.kind, K=KINDS[kind], fd=new FormData(f), err=f.querySelector('.st-err'), vals={};
+  for(const [k] of K.fields) vals[k]=String(fd.get(k)??'').trim();
+  const missing=K.fields.filter(([k,,,req])=>req&&!vals[k]).map(([,l])=>l);
+  let msg='';
+  if(missing.length) msg=`Champ obligatoire : ${missing.join(', ')}.`;
+  else if(K.fields.some(([k,,t])=>t==='url'&&vals[k]&&!safeUrl(vals[k]))) msg='Le lien doit commencer par http:// ou https://.';
+  else if(S[kind].some(x=>x.id!==f.dataset.id&&x.nom.toLowerCase()===vals.nom.toLowerCase())) msg=`Une ${K.one} porte déjà ce nom.`;
+  if(msg){ err.textContent=msg; err.hidden=false; return; }
+  if(f.dataset.id==='new') S[kind].push({id:uid(),statut:'active',...vals});
+  else Object.assign(stFind(kind,f.dataset.id),vals);
+  EDIT=null; save(); renderStructure(); renderProjSel();
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  const kind=b.dataset.kind, id=b.dataset.id;
+  if(b.dataset.stNew){ EDIT={kind:b.dataset.stNew,id:'new'}; renderStructure(); return; }
+  if(b.dataset.stCancel){ EDIT=null; renderStructure(); return; }
+  if(b.dataset.stEdit){ EDIT={kind,id}; renderStructure(); return; }
+  if(b.dataset.stMove){
+    const list=S[kind],i=list.findIndex(x=>x.id===id),j=i+Number(b.dataset.stMove);
+    if(i<0||j<0||j>=list.length) return; [list[i],list[j]]=[list[j],list[i]]; save(); renderStructure(); return;
+  }
+  if(b.dataset.stDup){
+    const list=S[kind]; if(list.length>=MAX_ITEMS) return; const src=stFind(kind,id);
+    let nom=src.nom+' (copie)'; while(list.some(x=>x.nom===nom)) nom+=' bis';
+    list.splice(list.indexOf(src)+1,0,{...src,id:uid(),nom,statut:'active'}); save(); renderStructure(); return;
+  }
+  if(b.dataset.stToggle){
+    const it=stFind(kind,id); if(it.statut!=='pause'&&S[kind].filter(isOn).length<=1) return;
+    it.statut=it.statut==='pause'?'active':'pause'; save(); renderStructure(); return;
+  }
+  if(b.dataset.stDel){
+    const list=S[kind]; if(list.length<=1) return;
+    const keys=Object.keys(S.data).filter(k=>k.split('|').includes(id));
+    if(b.dataset.armed!=='1'){ b.dataset.armed='1'; b.textContent=keys.length?`Confirmer (${keys.length} résultat${keys.length>1?'s':''} supprimé${keys.length>1?'s':''})`:'Confirmer ?';
+      setTimeout(()=>{ if(b.isConnected){ b.dataset.armed=''; b.textContent='Supprimer'; } },4000); return; }
+    S[kind]=list.filter(x=>x.id!==id); keys.forEach(k=>delete S.data[k]);
+    if(!S[kind].some(isOn)) S[kind][0].statut='active';
+    if(EDIT&&EDIT.id===id) EDIT=null;
+    save(); renderStructure(); return;
+  }
+});
+
 /* ---------- events ---------- */
 document.addEventListener('input',e=>{
   const t=e.target;
   if(t.dataset.pf){ const p=STORE.projects.find(x=>x.id===t.dataset.pid); if(p){ p[t.dataset.pf]=t.value; p.updated=Date.now(); save(false); if(t.dataset.pf==='nom') renderProjSel(); } return; }
   if(t.dataset.sl){ onSlider(t); return; }
   if(t.dataset.cfg){ S.cfg[t.dataset.cfg]=num(t.value); save(); const s=document.getElementById('seuils'); if(s) s.innerHTML=seuilsHTML(); return; }
-  if(t.dataset.struct){ const it=S[t.dataset.struct].find(x=>x.id===t.dataset.id); if(it){it[t.dataset.f]=t.value; save();} return; }
   if(t.dataset.cell){
     const k=t.dataset.cell; S.data[k]=S.data[k]||blank(); S.data[k][t.dataset.f]=t.value;
     if(S.exemple){S.exemple=false;}
@@ -710,19 +829,6 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('click',e=>{
   const t=e.target.closest('button'); if(!t) return;
-  if(t.dataset.add){
-    const list=S[t.dataset.add],n=list.length,L=String.fromCharCode(65+n),id=uid();
-    if(t.dataset.add==='campagnes') list.push({id,nom:'Campagne '+L,lp:'LP '+L});
-    else if(t.dataset.add==='audiences') list.push({id,nom:'Audience '+(n+1)});
-    else list.push({id,nom:'Créa '+L});
-    save(); renderCalib(); return;
-  }
-  if(t.dataset.del){
-    const list=S[t.dataset.del]; if(list.length<=1) return;
-    S[t.dataset.del]=list.filter(x=>x.id!==t.dataset.id);
-    for(const k in S.data) if(k.split('|').includes(t.dataset.id)) delete S.data[k];
-    save(); renderCalib(); return;
-  }
   if(t.dataset.confirm){
     if(t.dataset.armed!=='1'){ t.dataset.armed='1'; t.dataset.label=t.textContent; t.textContent='Confirmer ?'; setTimeout(()=>{if(t.isConnected){t.dataset.armed='';t.textContent=t.dataset.label;}},3000); return; }
     if(t.dataset.confirm==='clear'){ S.data={}; S.exemple=false; }
